@@ -12,6 +12,7 @@
   "app": {
     "windows": [
       {
+        "label": "main",
         "title": "Command Runner Dev",
         "width": 920,
         "height": 620,
@@ -19,6 +20,7 @@
         "resizable": true,
         "visible": false,
         "skipTaskbar": false,
+        "create": false,
         "additionalBrowserArgs": "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --remote-debugging-port=10056"
       }
     ],

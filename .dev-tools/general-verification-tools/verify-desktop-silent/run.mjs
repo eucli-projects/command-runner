@@ -355,15 +355,21 @@ Write-Output ('CR_JSON_BEGIN' + (ConvertTo-Json -InputObject ([pscustomobject]@{
 `
 
 const WEBVIEW_PROBE_SCRIPT = `$ErrorActionPreference = 'Stop'
-$dataDir = [Environment]::GetEnvironmentVariable('CR_VERIFY_DATA_DIR')
-if (-not $dataDir) { throw 'CR_VERIFY_DATA_DIR is required' }
-$dataDir = $dataDir.Replace('/', [System.IO.Path]::DirectorySeparatorChar)
+$webviewDir = [Environment]::GetEnvironmentVariable('CR_VERIFY_WEBVIEW_DIR')
+$poisonDir = [Environment]::GetEnvironmentVariable('CR_VERIFY_POISON_DIR')
+if (-not $webviewDir) { throw 'CR_VERIFY_WEBVIEW_DIR is required' }
+if (-not $poisonDir) { throw 'CR_VERIFY_POISON_DIR is required' }
+$webviewDir = $webviewDir.Replace('/', [System.IO.Path]::DirectorySeparatorChar)
+$poisonDir = $poisonDir.Replace('/', [System.IO.Path]::DirectorySeparatorChar)
 $procs = @(Get-CimInstance Win32_Process -Filter "Name = 'msedgewebview2.exe'")
-$matches = @($procs | Where-Object { $_.CommandLine -and $_.CommandLine.IndexOf($dataDir, [System.StringComparison]::OrdinalIgnoreCase) -ge 0 })
+$matches = @($procs | Where-Object { $_.CommandLine -and $_.CommandLine.IndexOf($webviewDir, [System.StringComparison]::OrdinalIgnoreCase) -ge 0 })
+$poisonMatches = @($procs | Where-Object { $_.CommandLine -and $_.CommandLine.IndexOf($poisonDir, [System.StringComparison]::OrdinalIgnoreCase) -ge 0 })
 $payload = [pscustomobject]@{
     total = $procs.Count
     matched = $matches.Count
+    poisonMatched = $poisonMatches.Count
     sample = @($matches | Select-Object -First 1 -ExpandProperty CommandLine)
+    poisonSample = @($poisonMatches | Select-Object -First 1 -ExpandProperty CommandLine)
 }
 Write-Output ('CR_JSON_BEGIN' + (ConvertTo-Json -InputObject $payload -Depth 4 -Compress) + 'CR_JSON_END')
 `
@@ -440,17 +446,32 @@ async function verifySilentWindows(appDir) {
   }, 20_000, 500)
 }
 
-function verifyWebView2DataDir(dataDir) {
+function verifyWebView2DataDir(dataDir, tempDir) {
   if (process.platform !== 'win32') throw new ToolError('WebView2 进程核验仅支持 Windows')
-  const result = runPowerShell(WEBVIEW_PROBE_SCRIPT, { CR_VERIFY_DATA_DIR: dataDir })
+  const expectedWebViewDir = path.join(dataDir, 'webview2')
+  const poisonWebViewDir = path.join(tempDir, 'poison-webview2-env')
+  const result = runPowerShell(WEBVIEW_PROBE_SCRIPT, {
+    CR_VERIFY_WEBVIEW_DIR: expectedWebViewDir,
+    CR_VERIFY_POISON_DIR: poisonWebViewDir,
+  })
   const total = Number(result?.total || 0)
   const matched = Number(result?.matched || 0)
+  const poisonMatched = Number(result?.poisonMatched || 0)
   if (total < 1) throw new ToolError('未找到 msedgewebview2.exe 进程')
   if (matched < 1) {
-    throw new ToolError(`msedgewebview2.exe 命令行未指向本次租约数据目录：${dataDir}`)
+    throw new ToolError(`msedgewebview2.exe 命令行未指向本次租约 WebView2 数据目录：${expectedWebViewDir}`)
   }
-  log(`WebView2 进程核验通过：${matched}/${total} 个进程命令行命中租约数据目录`)
-  return { total, matched }
+  if (poisonMatched > 0) {
+    throw new ToolError(`msedgewebview2.exe 命令行命中投毒目录，WEBVIEW2_USER_DATA_FOLDER 隔离失效：${poisonWebViewDir}`)
+  }
+  if (!isDirectory(expectedWebViewDir)) {
+    throw new ToolError(`WebView2 数据目录不存在：${expectedWebViewDir}`)
+  }
+  if (fs.existsSync(poisonWebViewDir)) {
+    throw new ToolError(`检测到投毒目录被创建，WEBVIEW2_USER_DATA_FOLDER 隔离失效：${poisonWebViewDir}`)
+  }
+  log(`WebView2 进程核验通过：${matched}/${total} 个进程命中 ${expectedWebViewDir}，投毒目录未创建`)
+  return { total, matched, poisonMatched, expectedWebViewDir, poisonWebViewDir, poisonDirCreated: false }
 }
 
 async function verifyNoResidualProcesses(tempDir, dataDir) {
@@ -703,7 +724,7 @@ async function runInner() {
     await waitForAppReady(driver)
     log('真机主界面就绪（仓库总览已渲染，无服务面板报错态）')
 
-    const webviewCheck = verifyWebView2DataDir(dataDir)
+    const webviewCheck = verifyWebView2DataDir(dataDir, tempDir)
 
     const consoleErrors = driver.consoleErrorCount()
     const exceptions = driver.evalJson('() => ({ errors: window.__crVerify.errors, rejections: window.__crVerify.rejections })')
