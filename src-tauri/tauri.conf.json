@@ -12,13 +12,15 @@
   "app": {
     "windows": [
       {
+        "label": "main",
         "title": "Command Runner",
         "width": 920,
         "height": 620,
         "decorations": false,
         "resizable": true,
         "visible": false,
-        "skipTaskbar": false
+        "skipTaskbar": false,
+        "create": false
       }
     ],
     "security": {

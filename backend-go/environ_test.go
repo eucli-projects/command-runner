@@ -71,10 +71,24 @@ func TestFilterAppEnvDropsPrivateKeys(t *testing.T) {
 		"CHROME_CRASHPAD_PIPE_NAME=foo",
 		"NODE_OPTIONS=--inspect",
 		"NODE_PATH=undefined;C:\\tabby\\node_modules",
+		"WEBVIEW2_USER_DATA_FOLDER=C:\\poison\\webview2",
+		"webview2_user_data_folder=C:\\poison\\webview2-lower",
 		"USERPROFILE=C:\\Users\\test",
 	}
 	filtered := filterAppEnv(env)
-	for _, key := range []string{"FW_APP_SESSION_TOKEN", "FW_APP_DATA_DIR", "FW_HOST_CAPABILITY_TOKEN", "FW_HYPERCORTEX_LIBRARY_DIR", "CR_WORK_DIR", "ELECTRON_RUN_AS_NODE", "CHROME_CRASHPAD_PIPE_NAME", "NODE_OPTIONS", "NODE_PATH"} {
+	for _, key := range []string{
+		"FW_APP_SESSION_TOKEN",
+		"FW_APP_DATA_DIR",
+		"FW_HOST_CAPABILITY_TOKEN",
+		"FW_HYPERCORTEX_LIBRARY_DIR",
+		"CR_WORK_DIR",
+		"ELECTRON_RUN_AS_NODE",
+		"CHROME_CRASHPAD_PIPE_NAME",
+		"NODE_OPTIONS",
+		"NODE_PATH",
+		"WEBVIEW2_USER_DATA_FOLDER",
+		"webview2_user_data_folder",
+	} {
 		if _, ok := filtered[key]; ok {
 			t.Fatalf("%s not filtered", key)
 		}
@@ -84,6 +98,32 @@ func TestFilterAppEnvDropsPrivateKeys(t *testing.T) {
 	}
 	if filtered["USERPROFILE"] != "C:\\Users\\test" {
 		t.Fatalf("USERPROFILE lost: %s", filtered["USERPROFILE"])
+	}
+}
+
+func TestFreshEnvStripsWebView2UserDataFolder(t *testing.T) {
+	cases := []struct {
+		name string
+		key  string
+		val  string
+	}{
+		{name: "uppercase", key: "WEBVIEW2_USER_DATA_FOLDER", val: `C:\poison\webview2`},
+		{name: "lowercase", key: "webview2_user_data_folder", val: `C:\poison\webview2-lower`},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv(tc.key, tc.val)
+			filtered := filterAppEnv([]string{tc.key + "=" + tc.val, "KEEP_ME=ok"})
+			if _, ok := filtered[tc.key]; ok {
+				t.Fatalf("filterAppEnv leaked %s", tc.key)
+			}
+			if filtered["KEEP_ME"] != "ok" {
+				t.Fatalf("filterAppEnv dropped KEEP_ME")
+			}
+			if envKeyPresent(freshEnv(), "WEBVIEW2_USER_DATA_FOLDER") {
+				t.Fatalf("freshEnv leaked %s", tc.key)
+			}
+		})
 	}
 }
 

@@ -106,11 +106,15 @@ function main() {
   process.on('SIGINT', () => shutdown(0, '收到 SIGINT，回收桌面进程树'))
   process.on('SIGTERM', () => shutdown(0, '收到 SIGTERM，回收桌面进程树'))
 
+  const poisonWebView2Dir = path.join(tempDir, 'poison-webview2-env')
+  fs.rmSync(poisonWebView2Dir, { recursive: true, force: true })
+
   child = spawn(exePath, ['--fw-launched', '--fw-action', 'hide'], {
     cwd: runDir,
     env: {
       ...process.env,
       WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${cdpPort}`,
+      WEBVIEW2_USER_DATA_FOLDER: poisonWebView2Dir,
     },
     windowsHide: true,
     stdio: ['ignore', 'inherit', 'inherit'],

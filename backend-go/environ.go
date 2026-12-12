@@ -32,8 +32,9 @@ func filterAppEnv(env []string) map[string]string {
 
 // appPrivateEnvKey 判定是否为 App 私有污染变量（环境净化机制的过滤清单）。
 // FW_ 是 fast-window 生态命名空间（宿主能力服务 FW_HOST_*、各 App 后端
-// FW_APP_* 等）；CR_ 为 Command Runner 历史注入前缀。Windows 环境变量
-// 大小写不敏感，按 upper 匹配前缀。
+// FW_APP_* 等）；CR_ 为 Command Runner 历史注入前缀；WEBVIEW2_USER_DATA_FOLDER
+// 避免宿主或上游 WebView2 数据目录变量泄漏到子进程。Windows 环境变量
+// 大小写不敏感，按 upper 匹配。
 func appPrivateEnvKey(key string) bool {
 	upper := strings.ToUpper(key)
 	return strings.HasPrefix(upper, "FW_") ||
@@ -41,7 +42,8 @@ func appPrivateEnvKey(key string) bool {
 		strings.HasPrefix(upper, "ELECTRON_") ||
 		strings.HasPrefix(upper, "CHROME_") ||
 		upper == "NODE_OPTIONS" ||
-		upper == "NODE_PATH"
+		upper == "NODE_PATH" ||
+		upper == "WEBVIEW2_USER_DATA_FOLDER"
 }
 
 // normalizeEnv 将环境键值表转为按键排序的键值对切片，输出稳定有序。
