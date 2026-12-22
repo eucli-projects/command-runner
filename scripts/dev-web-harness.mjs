@@ -1,9 +1,9 @@
 #!/usr/bin/env node
-// dev-web-harness：轻量快检档的托管入口。
+// dev-web-harness：轻量快检档开发桥接入口。
 //
-// 由 eucli-inst 租约拉起：先启动真实的 command-runner-backend.exe，
-// 解析其 stdout 的 ready 帧拿到后台 WebSocket 地址，再拉起 Vite 开发服务器，
-// 并把后台连接信息通过 COMMAND_RUNNER_DEV_* 环境变量注入开发期只读桥接。
+// 纯 Node ESM、零第三方依赖；支持 CLI 参数与环境变量（优先级 CLI > Env）：
+// 先启动真实的 command-runner-backend，解析其 stdout 的 ready 帧拿到后台 WebSocket 地址，
+// 再拉起 Vite 开发服务器，并把后台连接信息与独立缓存目录通过 COMMAND_RUNNER_* 注入。
 // 收到信号或任一子进程意外退出时，按进程树彻底回收，绝不留下孤儿进程。
 
 import { spawn, spawnSync } from 'node:child_process'
@@ -11,170 +11,235 @@ import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import process from 'node:process'
-import readline from 'node:readline'
 import { fileURLToPath } from 'node:url'
 
-const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url))
-const REPO_ROOT = path.resolve(SCRIPT_DIR, '..')
-const VITE_BIN = path.join(REPO_ROOT, 'node_modules', 'vite', 'bin', 'vite.js')
-const BACKEND_READY_TIMEOUT_MS = 60_000
+const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 
-class HarnessError extends Error {
-  constructor(message) {
-    super(message)
-    this.name = 'HarnessError'
+function parseCliArgs(argv) {
+  const out = {}
+  for (let i = 0; i < argv.length; i += 1) {
+    const token = argv[i]
+    const readVal = (flag) => {
+      if (i + 1 >= argv.length) throw new Error(`参数 ${flag} 缺少取值`)
+      i += 1
+      return argv[i]
+    }
+    if (token === '--web-port') out.webPort = readVal('--web-port')
+    else if (token.startsWith('--web-port=')) out.webPort = token.slice('--web-port='.length)
+    else if (token === '--data-dir') out.dataDir = readVal('--data-dir')
+    else if (token.startsWith('--data-dir=')) out.dataDir = token.slice('--data-dir='.length)
+    else if (token === '--temp-dir') out.tempDir = readVal('--temp-dir')
+    else if (token.startsWith('--temp-dir=')) out.tempDir = token.slice('--temp-dir='.length)
+    else if (token === '--backend-exe') out.backendExe = readVal('--backend-exe')
+    else if (token.startsWith('--backend-exe=')) out.backendExe = token.slice('--backend-exe='.length)
+    else if (token === '--vite-cache-dir') out.viteCacheDir = readVal('--vite-cache-dir')
+    else if (token.startsWith('--vite-cache-dir=')) out.viteCacheDir = token.slice('--vite-cache-dir='.length)
+    else if (token === '--backend-port') out.backendPort = readVal('--backend-port')
+    else if (token.startsWith('--backend-port=')) out.backendPort = token.slice('--backend-port='.length)
+    else throw new Error(`未知参数：${token}`)
   }
+  return out
 }
 
-function log(message) {
-  process.stdout.write(`[dev-web-harness] ${message}\n`)
+function readRequired(cliVal, envName) {
+  const raw = cliVal !== undefined ? String(cliVal).trim() : String(process.env[envName] ?? '').trim()
+  if (!raw) throw new Error(`缺少必需配置（CLI 或环境变量 ${envName}）`)
+  return raw
 }
 
-function errorText(error) {
-  return String(error?.message || error || '未知错误')
-}
-
-function requireEnv(name) {
-  const value = String(process.env[name] || '').trim()
-  if (!value) throw new HarnessError(`缺少必需环境变量 ${name}`)
-  return value
-}
-
-function parsePort(name) {
-  const raw = requireEnv(name)
+function readPort(cliVal, envName, { allowZero = false, optional = false } = {}) {
+  const raw = cliVal !== undefined ? String(cliVal).trim() : String(process.env[envName] ?? '').trim()
+  if (!raw) {
+    if (optional) return null
+    throw new Error(`缺少必需端口配置（CLI 或环境变量 ${envName}）`)
+  }
   const port = Number(raw)
-  if (!Number.isInteger(port) || port < 1 || port > 65535) {
-    throw new HarnessError(`环境变量 ${name} 不是合法端口：${raw}`)
+  const valid = Number.isInteger(port) && ((port >= 1 && port <= 65535) || (allowZero && port === 0))
+  if (!valid) {
+    throw new Error(`端口配置不合法（${envName}）：${raw}`)
   }
   return port
 }
 
-function killTree(pid) {
-  if (!pid) return
+function log(message) {
+  process.stderr.write(`[dev-web-harness] ${message}\n`)
+}
+
+const cli = parseCliArgs(process.argv.slice(2))
+const webPort = readPort(cli.webPort, 'COMMAND_RUNNER_HARNESS_WEB_PORT')
+const dataDir = path.resolve(readRequired(cli.dataDir, 'COMMAND_RUNNER_HARNESS_DATA_DIR'))
+const tempDir = path.resolve(readRequired(cli.tempDir, 'COMMAND_RUNNER_HARNESS_TEMP_DIR'))
+const backendExe = path.resolve(readRequired(cli.backendExe, 'COMMAND_RUNNER_HARNESS_BACKEND_EXE'))
+const backendPort = readPort(cli.backendPort, 'COMMAND_RUNNER_HARNESS_BACKEND_PORT', {
+  allowZero: true,
+  optional: true,
+})
+const viteCacheDir = path.resolve(
+  cli.viteCacheDir !== undefined && String(cli.viteCacheDir).trim() !== ''
+    ? String(cli.viteCacheDir).trim()
+    : (process.env.COMMAND_RUNNER_VITE_CACHE_DIR || path.join(tempDir, 'vite-cache')),
+)
+
+if (!fs.existsSync(backendExe) || !fs.statSync(backendExe).isFile()) {
+  throw new Error(`侧车可执行文件不存在：${backendExe}`)
+}
+
+const sessionToken = crypto.randomBytes(32).toString('hex')
+const viteEntry = path.join(REPO_ROOT, 'node_modules', 'vite', 'bin', 'vite.js')
+if (!fs.existsSync(viteEntry)) {
+  throw new Error(`Vite 入口不存在：${viteEntry}；请先运行 pnpm install`)
+}
+
+let backend = null
+let vite = null
+let backendReady = false
+let shuttingDown = false
+
+function killProcessTree(child) {
+  if (!child || child.exitCode !== null || child.signalCode !== null) return
   if (process.platform === 'win32') {
-    spawnSync('taskkill', ['/pid', String(pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true })
+    spawnSync('taskkill', ['/pid', String(child.pid), '/T', '/F'], {
+      stdio: 'ignore',
+      windowsHide: true,
+    })
     return
   }
   try {
-    process.kill(pid, 'SIGTERM')
+    child.kill('SIGTERM')
   } catch {
-    // 进程已退出时忽略。
+    // 子进程已退出时无需处理。
   }
 }
 
-function assertFile(filePath, label) {
-  let stats = null
-  try {
-    stats = fs.statSync(filePath)
-  } catch {
-    stats = null
-  }
-  if (!stats || !stats.isFile()) throw new HarnessError(`${label}不存在：${filePath}`)
+function shutdown(exitCode) {
+  if (shuttingDown) return
+  shuttingDown = true
+  killProcessTree(vite)
+  killProcessTree(backend)
+  process.exit(exitCode)
 }
 
-function main() {
-  const webPort = parsePort('COMMAND_RUNNER_HARNESS_WEB_PORT')
-  const dataDir = requireEnv('COMMAND_RUNNER_HARNESS_DATA_DIR')
-  requireEnv('COMMAND_RUNNER_HARNESS_TEMP_DIR')
-  const backendExe = requireEnv('COMMAND_RUNNER_HARNESS_BACKEND_EXE')
-
-  assertFile(backendExe, '后台可执行文件')
-  assertFile(VITE_BIN, 'Vite 入口')
-  if (!fs.existsSync(dataDir)) throw new HarnessError(`租约数据目录不存在：${dataDir}`)
-
-  const sessionToken = crypto.randomBytes(32).toString('hex')
-  let backend = null
-  let vite = null
-  let shuttingDown = false
-  let readyTimer = null
-
-  // shutdown 是唯一回收出口：先杀两棵进程树，再按目标退出码退出。
-  const shutdown = (code, reason) => {
+function startVite(backendUrl) {
+  if (vite || shuttingDown) return
+  log(`侧车就绪：${backendUrl}；启动 Vite（端口 ${webPort}）`)
+  vite = spawn(
+    process.execPath,
+    [
+      viteEntry,
+      '--host',
+      '127.0.0.1',
+      '--port',
+      String(webPort),
+      '--strictPort',
+    ],
+    {
+      cwd: REPO_ROOT,
+      env: {
+        ...process.env,
+        COMMAND_RUNNER_DEV_BACKEND_URL: backendUrl,
+        COMMAND_RUNNER_DEV_BACKEND_TOKEN: sessionToken,
+        COMMAND_RUNNER_DEV_DATA_DIR: dataDir,
+        COMMAND_RUNNER_VITE_CACHE_DIR: viteCacheDir,
+      },
+      stdio: 'inherit',
+      windowsHide: true,
+    },
+  )
+  vite.on('error', (error) => {
+    log(`Vite 启动失败：${error.message}`)
+    shutdown(1)
+  })
+  vite.on('exit', (code, signal) => {
     if (shuttingDown) return
-    shuttingDown = true
-    if (readyTimer) clearTimeout(readyTimer)
-    if (reason) log(reason)
-    killTree(vite?.pid)
-    killTree(backend?.pid)
-    process.exit(code)
+    log(`Vite 已退出（code=${code ?? 'null'}, signal=${signal ?? 'null'}）`)
+    shutdown(code && code > 0 ? code : 1)
+  })
+}
+
+function handleBackendLine(line) {
+  if (!line) return
+  let frame = null
+  try {
+    frame = JSON.parse(line)
+  } catch {
+    log(`侧车输出：${line}`)
+    return
   }
+  if (frame?.type !== 'ready') {
+    log(`侧车输出：${line}`)
+    return
+  }
+  const url = String(frame?.ipc?.url ?? '')
+  if (!url.startsWith('ws://127.0.0.1:')) {
+    log(`侧车就绪帧的 url 不合法：${url || '(空)'}`)
+    shutdown(1)
+    return
+  }
+  backendReady = true
+  startVite(url)
+}
 
-  const fail = reason => shutdown(1, `错误：${reason}`)
-
-  process.on('SIGINT', () => shutdown(0, '收到 SIGINT，回收 Vite 与后台进程树'))
-  process.on('SIGTERM', () => shutdown(0, '收到 SIGTERM，回收 Vite 与后台进程树'))
-
-  backend = spawn(backendExe, [], {
+function startBackend() {
+  log(`启动侧车：${backendExe}`)
+  log(`隔离数据目录：${dataDir}`)
+  log(`隔离临时目录：${tempDir}`)
+  const backendArgs = ['-data-dir', dataDir, '-token', sessionToken]
+  if (backendPort !== null) {
+    backendArgs.push('-port', String(backendPort))
+  }
+  backend = spawn(backendExe, backendArgs, {
     cwd: REPO_ROOT,
     env: {
       ...process.env,
       FW_APP_SESSION_TOKEN: sessionToken,
       FW_APP_DATA_DIR: dataDir,
     },
-    windowsHide: true,
     stdio: ['ignore', 'pipe', 'pipe'],
+    windowsHide: true,
   })
 
-  backend.on('error', error => fail(`后台进程启动失败：${errorText(error)}`))
+  let buffer = ''
+  backend.stdout.setEncoding('utf8')
+  backend.stdout.on('data', (chunk) => {
+    buffer += chunk
+    let newlineIndex = buffer.indexOf('\n')
+    while (newlineIndex >= 0) {
+      const line = buffer.slice(0, newlineIndex).trim()
+      buffer = buffer.slice(newlineIndex + 1)
+      handleBackendLine(line)
+      newlineIndex = buffer.indexOf('\n')
+    }
+  })
+  backend.stderr.setEncoding('utf8')
+  backend.stderr.on('data', (chunk) => {
+    process.stderr.write(chunk)
+  })
+  backend.on('error', (error) => {
+    log(`侧车启动失败：${error.message}`)
+    shutdown(1)
+  })
   backend.on('exit', (code, signal) => {
-    if (!shuttingDown) fail(`后台进程意外退出（code=${code ?? 'null'} signal=${signal ?? 'null'}）`)
-  })
-
-  readline.createInterface({ input: backend.stderr }).on('line', line => {
-    process.stderr.write(`[dev-web-harness] backend: ${line}\n`)
-  })
-
-  let backendUrl = ''
-  readline.createInterface({ input: backend.stdout }).on('line', line => {
-    const text = line.trim()
-    if (!text) return
-    log(`backend: ${text}`)
-    if (backendUrl) return
-    let frame = null
-    try {
-      frame = JSON.parse(text)
-    } catch {
-      return
-    }
-    if (frame?.type !== 'ready' || typeof frame?.ipc?.url !== 'string') return
-    const url = frame.ipc.url
-    if (!url.startsWith('ws://127.0.0.1:')) {
-      fail(`后台 ready 帧的 ipc.url 未绑定 127.0.0.1：${url}`)
-      return
-    }
-    backendUrl = url
-    if (readyTimer) clearTimeout(readyTimer)
-    startVite(url)
-  })
-
-  readyTimer = setTimeout(() => {
-    fail(`等待后台 ready 帧超时（${BACKEND_READY_TIMEOUT_MS}ms）`)
-  }, BACKEND_READY_TIMEOUT_MS)
-
-  function startVite(url) {
     if (shuttingDown) return
-    log(`后台就绪：${url}；拉起 Vite（127.0.0.1:${webPort}）`)
-    vite = spawn(process.execPath, [VITE_BIN, '--host', '127.0.0.1', '--port', String(webPort), '--strictPort'], {
-      cwd: REPO_ROOT,
-      env: {
-        ...process.env,
-        COMMAND_RUNNER_DEV_BACKEND_URL: url,
-        COMMAND_RUNNER_DEV_BACKEND_TOKEN: sessionToken,
-        COMMAND_RUNNER_DEV_DATA_DIR: dataDir,
-      },
-      windowsHide: true,
-      stdio: ['ignore', 'inherit', 'inherit'],
-    })
-    vite.on('error', error => fail(`Vite 启动失败：${errorText(error)}`))
-    vite.on('exit', (code, signal) => {
-      if (!shuttingDown) fail(`Vite 意外退出（code=${code ?? 'null'} signal=${signal ?? 'null'}）`)
-    })
-  }
+    if (buffer.trim()) handleBackendLine(buffer.trim())
+    log(
+      `${backendReady ? '侧车意外退出' : '侧车启动阶段退出'}（code=${code ?? 'null'}, signal=${signal ?? 'null'}）`,
+    )
+    shutdown(code && code > 0 ? code : 1)
+  })
 }
 
+process.on('SIGINT', () => {
+  log('收到 SIGINT，回收进程树')
+  shutdown(0)
+})
+process.on('SIGTERM', () => {
+  log('收到 SIGTERM，回收进程树')
+  shutdown(0)
+})
+
 try {
-  main()
+  startBackend()
 } catch (error) {
-  process.stderr.write(`[dev-web-harness] 错误：${errorText(error)}\n`)
-  process.exitCode = 1
+  log(String(error?.message || error))
+  shutdown(1)
 }

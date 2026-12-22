@@ -134,14 +134,26 @@ func TestResolvePathPriority(t *testing.T) {
 	t.Cleanup(func() { executablePath = origExec })
 
 	flagPath := filepath.Join(t.TempDir(), "flag.json")
+	envPath := filepath.Join(t.TempDir(), "env.json")
+	t.Setenv(EnvConfigPath, envPath)
+
 	got, err := ResolvePath(flagPath)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if got != flagPath {
-		t.Fatalf("--config 优先失败: got %s, want %s", got, flagPath)
+		t.Fatalf("--config 优先于环境变量失败: got %s, want %s", got, flagPath)
 	}
 
+	got, err = ResolvePath("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != envPath {
+		t.Fatalf("环境变量 %s 未生效: got %s, want %s", EnvConfigPath, got, envPath)
+	}
+
+	t.Setenv(EnvConfigPath, "")
 	got, err = ResolvePath("")
 	if err != nil {
 		t.Fatal(err)

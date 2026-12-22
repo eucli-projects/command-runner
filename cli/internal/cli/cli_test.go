@@ -159,6 +159,45 @@ func TestHealth(t *testing.T) {
 	}
 }
 
+func TestConnectPrecedenceCLIOverEnvOverConfig(t *testing.T) {
+	env := newTestEnv(t)
+	cfg, err := config.Load(env.configPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// 配置文件写入无效 Key 与占位端口，验证 Env 覆盖配置文件
+	emptyConfigPath := filepath.Join(t.TempDir(), "stale.json")
+	if err := config.Save(emptyConfigPath, config.Config{Host: "127.0.0.1", Port: 19999, APIKey: "crk_stale_key_000000"}); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv(config.EnvConfigPath, emptyConfigPath)
+	t.Setenv(config.EnvHost, cfg.Host)
+	t.Setenv(config.EnvPort, strconv.Itoa(cfg.Port))
+	t.Setenv(config.EnvAPIKey, cfg.APIKey)
+
+	var stdout, stderr bytes.Buffer
+	if code := New(&stdout, &stderr).Run([]string{"health"}); code != ExitOK {
+		t.Fatalf("Env 覆盖配置文件失败: code=%d stderr=%s", code, stderr.String())
+	}
+
+	// 验证 CLI 参数覆盖 Env
+	t.Setenv(config.EnvAPIKey, "crk_wrong_env_key_000000")
+	stdout.Reset()
+	stderr.Reset()
+	if code := New(&stdout, &stderr).Run([]string{"health", "--key", cfg.APIKey}); code != ExitOK {
+		t.Fatalf("CLI 覆盖 Env 失败: code=%d stderr=%s", code, stderr.String())
+	}
+
+	// 非法 Env 端口立即以用法错误退出
+	t.Setenv(config.EnvPort, "not-a-port")
+	stdout.Reset()
+	stderr.Reset()
+	if code := New(&stdout, &stderr).Run([]string{"health"}); code != ExitUsage {
+		t.Fatalf("非法环境变量端口预期 ExitUsage(%d)，实际 %d; stderr=%s", ExitUsage, code, stderr.String())
+	}
+}
+
 func TestConfigCommands(t *testing.T) {
 	env := newTestEnv(t)
 
