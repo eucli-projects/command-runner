@@ -3,7 +3,8 @@
 // 纯便携配置：配置永远跟随可执行文件，不使用用户主目录或系统配置目录。
 // 配置文件解析优先级：
 //  1. 显式传入的路径（--config <path>）
-//  2. <可执行文件所在目录>/config.json
+//  2. 环境变量 COMMAND_RUNNER_CLI_CONFIG
+//  3. <可执行文件所在目录>/config.json
 package config
 
 import (
@@ -20,6 +21,12 @@ const (
 	DefaultHost = "127.0.0.1"
 	// DefaultPort 是未指定 port 时的连接端口，与后端外部控制默认端口一致。
 	DefaultPort = 18765
+
+	// EnvConfigPath / EnvHost / EnvPort / EnvAPIKey 是 CLI 连接参数的环境变量覆盖入口。
+	EnvConfigPath = "COMMAND_RUNNER_CLI_CONFIG"
+	EnvHost       = "COMMAND_RUNNER_CLI_HOST"
+	EnvPort       = "COMMAND_RUNNER_CLI_PORT"
+	EnvAPIKey     = "COMMAND_RUNNER_CLI_KEY"
 
 	configFileName = "config.json"
 	dirPerm        = 0o700
@@ -73,10 +80,13 @@ func MaskKey(key string) string {
 	return key[:edge] + strings.Repeat("*", len(key)-edge*2) + key[len(key)-edge:]
 }
 
-// ResolvePath 按优先级解析配置文件路径：显式 --config 优先，否则回落到可执行文件旁的 config.json。
+// ResolvePath 按优先级解析配置文件路径：显式 --config > 环境变量 COMMAND_RUNNER_CLI_CONFIG > 可执行文件旁的 config.json。
 func ResolvePath(flagPath string) (string, error) {
 	if path := strings.TrimSpace(flagPath); path != "" {
 		return filepath.Abs(path)
+	}
+	if envPath := strings.TrimSpace(os.Getenv(EnvConfigPath)); envPath != "" {
+		return filepath.Abs(envPath)
 	}
 	return DefaultPath()
 }

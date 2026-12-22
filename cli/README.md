@@ -10,10 +10,13 @@ Command Runner 的独立外部控制命令行工具（纯 Go、零第三方依�
 
 ## 纯便携配置
 
-配置永远跟随可执行文件，不使用用户主目录或系统配置目录。解析优先级：
+配置永远跟随可执行文件，不使用用户主目录或系统配置目录。配置文件解析优先级：
 
 1. 显式 `--config <路径>`
-2. `<可执行文件所在目录>/config.json`
+2. 环境变量 `COMMAND_RUNNER_CLI_CONFIG`
+3. `<可执行文件所在目录>/config.json`
+
+连接参数支持严格的 `CLI > Env > config.json > 默认值` 覆盖：`--host` / `COMMAND_RUNNER_CLI_HOST`、`--port` / `COMMAND_RUNNER_CLI_PORT`、`--key` / `COMMAND_RUNNER_CLI_KEY`。
 
 保存配置时目录权限收紧为 `0700`、文件权限为 `0600`；`config show` 输出时对 API Key 打码。
 

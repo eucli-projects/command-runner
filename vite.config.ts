@@ -1,7 +1,10 @@
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { defineConfig, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import { devServerPort } from './scripts/lib/launch-config.mjs'
 
+const ROOT_DIR = path.dirname(fileURLToPath(import.meta.url))
 const DEV_BRIDGE_PATH = '/__command_runner_dev_endpoint'
 
 // createDevBridgePlugin 为浏览器开发快检提供只读后台端点：
@@ -39,6 +42,7 @@ const devBridgePlugins = devBridgeUrl && devBridgeToken
   : []
 
 export default defineConfig({
+  cacheDir: process.env.COMMAND_RUNNER_VITE_CACHE_DIR || path.join(ROOT_DIR, 'node_modules/.vite'),
   clearScreen: false,
   plugins: [react(), ...devBridgePlugins],
   server: {

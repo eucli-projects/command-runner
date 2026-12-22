@@ -8,7 +8,6 @@ import {
   assertCorruptReposFailure,
   assertFutureVersionFailure,
   assertHealthPayload,
-  assertLeaseAbsent,
   assertQuickRunsPayload,
   assertReposPayload,
   assertSettingsPayload,
@@ -126,7 +125,7 @@ test('parseJsonOutput 解析单行与多行 JSON，空输出与坏 JSON 显式�
   assert.throws(() => parseJsonOutput('not-json', '坏输出'), /不是合法 JSON/u)
 })
 
-test('assertHealthPayload 校验 ok 与租约数据目录', () => {
+test('assertHealthPayload 校验 ok 与隔离数据目录', () => {
   const expectedDir = path.join(os.tmpdir(), 'verify-testdata-data')
   assert.deepEqual(
     assertHealthPayload({ ok: true, dataDir: expectedDir, time: '2026-12-11T00:00:00Z' }, expectedDir),
@@ -136,7 +135,7 @@ test('assertHealthPayload 校验 ok 与租约数据目录', () => {
   assert.throws(() => assertHealthPayload(null, expectedDir), /不是对象/u)
   assert.throws(
     () => assertHealthPayload({ ok: true, dataDir: path.join(os.tmpdir(), 'other') }, expectedDir),
-    /dataDir 与租约目录不一致/u,
+    /dataDir 与隔离目录不一致/u,
   )
 })
 
@@ -269,7 +268,7 @@ test('assertQuickRunsPayload 与 assertSettingsPayload 校验真实读取载荷'
   )
 })
 
-test('冻结异常失败断言与租约回收断言', () => {
+test('冻结异常失败断言', () => {
   assert.deepEqual(
     assertFutureVersionFailure(1, 'fatal data version 999 is newer than supported version 1', true),
     { status: 1, matched: true },
@@ -286,8 +285,4 @@ test('冻结异常失败断言与租约回收断言', () => {
   )
   assert.throws(() => assertCorruptReposFailure(1, 'fatal something else', true), /未报告 JSON 解析失败/u)
   assert.throws(() => assertCorruptReposFailure(null, '', true), /应显式失败/u)
-
-  assert.deepEqual(assertLeaseAbsent([{ leaseId: 'l-1', name: 'other' }], 'l-2', 'target'), { activeLeases: 1 })
-  assert.throws(() => assertLeaseAbsent([{ leaseId: 'l-2', name: 'other' }], 'l-2', 'target'), /仍残留/u)
-  assert.throws(() => assertLeaseAbsent(null, 'l-2', 'target'), /data 必须是数组/u)
 })

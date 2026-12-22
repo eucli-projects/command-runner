@@ -25,10 +25,14 @@ function withTempApp(localConfig, fn) {
   }
 }
 
-function devPortIn(root) {
+function devPortIn(root, extraEnv = {}) {
   const lib = new URL('file:///' + path.join(root, 'scripts', 'lib', 'launch-config.mjs').replaceAll('\\', '/')).href
+  const env = { ...process.env }
+  delete env.COMMAND_RUNNER_DEV_SERVER_PORT
+  Object.assign(env, extraEnv)
   return spawnSync(process.execPath, ['--input-type=module', '-e', `import { devServerPort } from ${JSON.stringify(lib)}; console.log(devServerPort())`], {
     encoding: 'utf8',
+    env,
   })
 }
 
@@ -53,6 +57,18 @@ test('非法端口直接报错，不回退默认值', () => {
     const child = devPortIn(root)
     assert.notEqual(child.status, 0)
     assert.match(child.stderr, /devServerPort 不合法/)
+  })
+})
+
+test('环境变量 COMMAND_RUNNER_DEV_SERVER_PORT 优先于 launch.local.json，且非法值直接报错', () => {
+  withTempApp('{ "instance": "012-fix", "devServerPort": 20001 }', root => {
+    const overridden = devPortIn(root, { COMMAND_RUNNER_DEV_SERVER_PORT: '21234' })
+    assert.equal(overridden.status, 0, overridden.stderr)
+    assert.equal(overridden.stdout.trim(), '21234')
+
+    const invalid = devPortIn(root, { COMMAND_RUNNER_DEV_SERVER_PORT: '0' })
+    assert.notEqual(invalid.status, 0)
+    assert.match(invalid.stderr, /devServerPort 不合法/)
   })
 })
 

@@ -61,14 +61,23 @@ func main() {
 }
 
 func run() error {
-	token := strings.TrimSpace(os.Getenv("FW_APP_SESSION_TOKEN"))
-	if token == "" {
-		return errors.New("command-runner backend missing FW_APP_SESSION_TOKEN")
-	}
-
-	svc, err := newService()
+	cfg, err := parseRuntimeConfig(os.Args[1:], os.LookupEnv)
 	if err != nil {
 		return err
+	}
+
+	dirLock, err := acquireDataDirLock(cfg.DataDir)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = dirLock.Close() }()
+
+	svc := &service{
+		dataDir:     cfg.DataDir,
+		bus:         newEventBus(),
+		runs:        newRunRegistry(),
+		externalAPI: newExternalAPIManager(),
+		notify:      notifySystem,
 	}
 	if err := svc.ensureReady(); err != nil {
 		return err
@@ -77,14 +86,15 @@ func run() error {
 	svc.startExternalAPIFromSettings()
 	defer svc.stopExternalService()
 
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	bindAddr := fmt.Sprintf("127.0.0.1:%d", cfg.Port)
+	listener, err := net.Listen("tcp", bindAddr)
 	if err != nil {
-		return fmt.Errorf("failed to bind local websocket: %w", err)
+		return fmt.Errorf("failed to bind local websocket %s: %w", bindAddr, err)
 	}
 
 	upgrader := websocket.Upgrader{CheckOrigin: func(r *http.Request) bool { return true }}
 	server := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Query().Get("token") != token {
+		if r.URL.Query().Get("token") != cfg.Token {
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
 			return
 		}
@@ -96,7 +106,9 @@ func run() error {
 	})}
 
 	addr := listener.Addr().(*net.TCPAddr)
-	writeReady(addr.Port)
+	if err := writeReady(addr.Port); err != nil {
+		return err
+	}
 	log.Printf("ready {\"url\":\"ws://127.0.0.1:%d\"}", addr.Port)
 
 	return server.Serve(listener)
@@ -156,7 +168,7 @@ func (svc *service) dispatchSafe(method string, params json.RawMessage) (result 
 	return svc.dispatch(method, params)
 }
 
-func writeReady(port int) {
+func writeReady(port int) error {
 	ready := map[string]any{
 		"type": "ready",
 		"ipc": map[string]any{
@@ -166,8 +178,12 @@ func writeReady(port int) {
 			"protocolVersion": 1,
 		},
 	}
-	line, _ := json.Marshal(ready)
+	line, err := json.Marshal(ready)
+	if err != nil {
+		return fmt.Errorf("marshal ready frame failed: %w", err)
+	}
 	fmt.Println(string(line))
+	return nil
 }
 
 func readJSON(path string, target any) error {

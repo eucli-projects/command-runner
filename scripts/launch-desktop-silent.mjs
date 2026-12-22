@@ -1,10 +1,9 @@
 #!/usr/bin/env node
-// launch-desktop-silent：完整静默实机档的托管入口。
+// launch-desktop-silent：完整静默实机档启动器。
 //
-// 由 eucli-inst 租约拉起：把源应用包完整复制到租约临时目录，在副本旁用
-// JSON.stringify 写出合法的 launch.local.json，再以 --fw-launched --fw-action hide
-// 静默启动真实 Tauri 客户端，并通过 WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS 打开
-// WebView2 远程调试端口。绝不改动源应用目录。
+// 纯 Node ESM、零第三方依赖；支持 CLI 参数与环境变量（优先级 CLI > Env）：
+// 把源应用包完整复制到隔离临时目录，通过 CLI 参数（--instance / --data-dir / --cdp-port /
+// --fw-launched --fw-action hide）静默启动真实 Tauri 客户端，绝不改写源应用目录。
 // 收到信号或子进程意外退出时，按进程树彻底回收，绝不留下孤儿进程。
 
 import { spawn, spawnSync } from 'node:child_process'
@@ -14,123 +13,141 @@ import process from 'node:process'
 
 const DESKTOP_EXE_NAME = 'command-runner.exe'
 
-class LauncherError extends Error {
-  constructor(message) {
-    super(message)
-    this.name = 'LauncherError'
+function parseCliArgs(argv) {
+  const out = {}
+  for (let i = 0; i < argv.length; i += 1) {
+    const token = argv[i]
+    const readVal = (flag) => {
+      if (i + 1 >= argv.length) throw new Error(`参数 ${flag} 缺少取值`)
+      i += 1
+      return argv[i]
+    }
+    if (token === '--app-dir') out.appDir = readVal('--app-dir')
+    else if (token.startsWith('--app-dir=')) out.appDir = token.slice('--app-dir='.length)
+    else if (token === '--temp-dir') out.tempDir = readVal('--temp-dir')
+    else if (token.startsWith('--temp-dir=')) out.tempDir = token.slice('--temp-dir='.length)
+    else if (token === '--data-dir') out.dataDir = readVal('--data-dir')
+    else if (token.startsWith('--data-dir=')) out.dataDir = token.slice('--data-dir='.length)
+    else if (token === '--instance') out.instance = readVal('--instance')
+    else if (token.startsWith('--instance=')) out.instance = token.slice('--instance='.length)
+    else if (token === '--cdp-port') out.cdpPort = readVal('--cdp-port')
+    else if (token.startsWith('--cdp-port=')) out.cdpPort = token.slice('--cdp-port='.length)
+    else throw new Error(`未知参数：${token}`)
   }
+  return out
 }
 
-function log(message) {
-  process.stdout.write(`[launch-desktop-silent] ${message}\n`)
-}
-
-function errorText(error) {
-  return String(error?.message || error || '未知错误')
-}
-
-function requireEnv(name) {
-  const value = String(process.env[name] || '').trim()
-  if (!value) throw new LauncherError(`缺少必需环境变量 ${name}`)
+function readRequired(cliVal, envName) {
+  const value = cliVal !== undefined ? String(cliVal).trim() : String(process.env[envName] ?? '').trim()
+  if (!value) throw new Error(`缺少必需配置（CLI 或环境变量 ${envName}）`)
   return value
 }
 
-function parsePort(name) {
-  const raw = requireEnv(name)
+function readPort(cliVal, envName) {
+  const raw = readRequired(cliVal, envName)
   const port = Number(raw)
   if (!Number.isInteger(port) || port < 1 || port > 65535) {
-    throw new LauncherError(`环境变量 ${name} 不是合法端口：${raw}`)
+    throw new Error(`端口配置不合法（${envName}）：${raw}`)
   }
   return port
 }
 
-function killTree(pid) {
-  if (!pid) return
+function log(message) {
+  process.stderr.write(`[launch-desktop-silent] ${message}\n`)
+}
+
+const cli = parseCliArgs(process.argv.slice(2))
+const sourceAppDir = path.resolve(readRequired(cli.appDir, 'COMMAND_RUNNER_SILENT_APP_DIR'))
+const tempDir = path.resolve(readRequired(cli.tempDir, 'COMMAND_RUNNER_SILENT_TEMP_DIR'))
+const cdpPort = readPort(cli.cdpPort, 'COMMAND_RUNNER_SILENT_CDP_PORT')
+const instance = readRequired(cli.instance, 'COMMAND_RUNNER_SILENT_INSTANCE')
+const dataDir = path.resolve(readRequired(cli.dataDir, 'COMMAND_RUNNER_SILENT_DATA_DIR'))
+
+const sourceExe = path.join(sourceAppDir, DESKTOP_EXE_NAME)
+if (!fs.existsSync(sourceExe) || !fs.statSync(sourceExe).isFile()) {
+  throw new Error(`源应用目录缺少 ${DESKTOP_EXE_NAME}：${sourceAppDir}`)
+}
+
+const runDir = path.join(tempDir, 'app')
+const targetExe = path.join(runDir, DESKTOP_EXE_NAME)
+const poisonWebviewDir = path.join(tempDir, 'poison-webview2-env')
+
+fs.rmSync(runDir, { recursive: true, force: true })
+fs.rmSync(poisonWebviewDir, { recursive: true, force: true })
+fs.mkdirSync(runDir, { recursive: true })
+fs.cpSync(sourceAppDir, runDir, { recursive: true })
+
+log(`源应用目录：${sourceAppDir}`)
+log(`隔离应用目录：${runDir}`)
+log(`隔离数据目录：${dataDir}`)
+log(`毒化 WEBVIEW2_USER_DATA_FOLDER：${poisonWebviewDir}`)
+log(`CDP 端口：${cdpPort}`)
+
+let child = null
+let shuttingDown = false
+
+function killProcessTree(target) {
+  if (!target || target.exitCode !== null || target.signalCode !== null) return
   if (process.platform === 'win32') {
-    spawnSync('taskkill', ['/pid', String(pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true })
+    spawnSync('taskkill', ['/pid', String(target.pid), '/T', '/F'], {
+      stdio: 'ignore',
+      windowsHide: true,
+    })
     return
   }
   try {
-    process.kill(pid, 'SIGTERM')
+    target.kill('SIGTERM')
   } catch {
-    // 进程已退出时忽略。
+    // 子进程已退出时无需处理。
   }
 }
 
-function assertDirectory(dirPath, label) {
-  let stats = null
-  try {
-    stats = fs.statSync(dirPath)
-  } catch {
-    stats = null
-  }
-  if (!stats || !stats.isDirectory()) throw new LauncherError(`${label}不存在或不是目录：${dirPath}`)
+function shutdown(exitCode) {
+  if (shuttingDown) return
+  shuttingDown = true
+  killProcessTree(child)
+  process.exit(exitCode)
 }
 
-function main() {
-  const appDir = path.resolve(requireEnv('COMMAND_RUNNER_SILENT_APP_DIR'))
-  const tempDir = path.resolve(requireEnv('COMMAND_RUNNER_SILENT_TEMP_DIR'))
-  const cdpPort = parsePort('COMMAND_RUNNER_SILENT_CDP_PORT')
-  const instance = requireEnv('COMMAND_RUNNER_SILENT_INSTANCE')
-  const dataDir = path.resolve(requireEnv('COMMAND_RUNNER_SILENT_DATA_DIR'))
+process.on('SIGINT', () => {
+  log('收到 SIGINT，回收桌面进程树')
+  shutdown(0)
+})
+process.on('SIGTERM', () => {
+  log('收到 SIGTERM，回收桌面进程树')
+  shutdown(0)
+})
 
-  assertDirectory(appDir, '源应用目录')
-  assertDirectory(tempDir, '租约临时目录')
-  assertDirectory(dataDir, '租约数据目录')
-
-  const runDir = path.join(tempDir, 'app')
-  fs.rmSync(runDir, { recursive: true, force: true })
-  fs.cpSync(appDir, runDir, { recursive: true })
-  log(`应用副本已就绪：${runDir}`)
-
-  const exePath = path.join(runDir, DESKTOP_EXE_NAME)
-  if (!fs.existsSync(exePath)) throw new LauncherError(`应用副本缺少 ${DESKTOP_EXE_NAME}：${exePath}`)
-
-  const launchConfigPath = path.join(runDir, 'launch.local.json')
-  fs.writeFileSync(launchConfigPath, JSON.stringify({ instance, dataDir }, null, 2))
-  log(`已写入启动配置：${launchConfigPath}`)
-
-  let child = null
-  let shuttingDown = false
-
-  const shutdown = (code, reason) => {
-    if (shuttingDown) return
-    shuttingDown = true
-    if (reason) log(reason)
-    killTree(child?.pid)
-    process.exit(code)
-  }
-
-  const fail = reason => shutdown(1, `错误：${reason}`)
-
-  process.on('SIGINT', () => shutdown(0, '收到 SIGINT，回收桌面进程树'))
-  process.on('SIGTERM', () => shutdown(0, '收到 SIGTERM，回收桌面进程树'))
-
-  const poisonWebView2Dir = path.join(tempDir, 'poison-webview2-env')
-  fs.rmSync(poisonWebView2Dir, { recursive: true, force: true })
-
-  child = spawn(exePath, ['--fw-launched', '--fw-action', 'hide'], {
+child = spawn(
+  targetExe,
+  [
+    '--instance',
+    instance,
+    '--data-dir',
+    dataDir,
+    '--cdp-port',
+    String(cdpPort),
+    '--fw-launched',
+    '--fw-action',
+    'hide',
+  ],
+  {
     cwd: runDir,
     env: {
       ...process.env,
-      WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${cdpPort}`,
-      WEBVIEW2_USER_DATA_FOLDER: poisonWebView2Dir,
+      WEBVIEW2_USER_DATA_FOLDER: poisonWebviewDir,
     },
+    stdio: 'inherit',
     windowsHide: true,
-    stdio: ['ignore', 'inherit', 'inherit'],
-  })
+  },
+)
 
-  child.on('error', error => fail(`桌面进程启动失败：${errorText(error)}`))
-  child.on('exit', (code, signal) => {
-    if (!shuttingDown) fail(`桌面进程意外退出（code=${code ?? 'null'} signal=${signal ?? 'null'}）`)
-  })
-
-  log(`桌面客户端已静默启动（pid=${child.pid}，cdp=${cdpPort}，instance=${instance}）`)
-}
-
-try {
-  main()
-} catch (error) {
-  process.stderr.write(`[launch-desktop-silent] 错误：${errorText(error)}\n`)
-  process.exitCode = 1
-}
+child.on('error', (error) => {
+  log(`桌面客户端启动失败：${error.message}`)
+  shutdown(1)
+})
+child.on('exit', (code, signal) => {
+  if (shuttingDown) return
+  log(`桌面客户端已退出（code=${code ?? 'null'}, signal=${signal ?? 'null'}）`)
+  shutdown(code && code > 0 ? code : 1)
+})
