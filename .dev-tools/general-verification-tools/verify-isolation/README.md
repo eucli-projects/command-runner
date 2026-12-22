@@ -23,4 +23,4 @@ node .dev-tools/general-verification-tools/verify-isolation/run.mjs --sidecar-on
 node .dev-tools/general-verification-tools/verify-isolation/run.mjs --app-dir dist-app/v5-windows/package
 ```
 
-`eucli-run` 动作名：`atom-verify-isolation`（包含于 `verify-instances` 与 `verify-all`）。
+`eucli-run` 动作名：`atom-verify-isolation`（包含于本机动作 `verify-instances-local` 与 `verify-all-local`，并在云端 CI 的 `verify-instances` / `verify-all` 链路中执行）。
