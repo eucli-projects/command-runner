@@ -24,11 +24,13 @@
 | 封装 | 串行动作 | 用途 |
 | --- | --- | --- |
 | `verify-static` | `atom-static-lint` → `atom-secret-scan` → `atom-version-check` | 静态检查、密钥扫描与版本一致性 |
-| `verify-unit` | `atom-test-build` → `atom-test-unit` → `atom-test-cli` → `atom-test-go` → `atom-test-rust` → `atom-test-property` → `atom-test-secret-scan` → `atom-test-testdata` → `atom-test-localinst` | 构建脚本单测、前端单测、双 Go 模块单测、Rust 单测、属性测试、密钥扫描单测、测试数据单测与自隔离库单测 |
+| `verify-unit` | `atom-test-build` → `atom-test-unit` → `atom-test-cli` → `atom-test-go` → `atom-test-rust` → `atom-test-property` → `atom-test-secret-scan` → `atom-test-testdata` → `atom-test-localinst` → `atom-test-ci-route` | 构建脚本单测、前端单测、双 Go 模块单测、Rust 单测、属性测试、密钥扫描单测、测试数据单测、自隔离库单测与云端 CI 路由自测 |
 | `verify-ui-fast` | `atom-ui-light` → `atom-ui-property` | 轻量界面快检与界面级随机属性探索 |
-| `verify-instances` | `atom-verify-isolation` → `atom-inst-testdata` → `verify-ui-fast` → `atom-desktop-silent` | 全套真实实例与自隔离验收（本地与云端 Windows CI 共用） |
+| `verify-instances` | `ci-route`（默认路由至云端 CI） | 默认接管/触发云端 CI 执行全套真实实例与自隔离验收 |
+| `verify-instances-local` | `atom-verify-isolation` → `atom-inst-testdata` → `verify-ui-fast` → `atom-desktop-silent` | 本机兜底与 Windows 云端 CI 实际执行的真实实例与自隔离验收 |
 | `verify-fast` | `verify-static` → `atom-test-property` → `atom-ui-light` | 静态检查、属性测试与轻量界面快检的快速组合 |
-| `verify-all` | `verify-static` → `verify-unit` → `verify-instances` | 全量闭环：静态检查、全部单测与全套真实实例验收 |
+| `verify-all` | `ci-route`（默认路由至云端 CI） | 默认接管/触发云端 CI 执行整仓全量验收 |
+| `verify-all-local` | `verify-static` → `verify-unit` → `verify-instances-local` | 本机兜底的全量闭环：静态检查、全部单测与全套真实实例验收 |
 
 测试数据相关动作：
 
