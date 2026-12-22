@@ -15,7 +15,9 @@ export const REPO_ROOT = path.resolve(HERE, '..', '..', '..')
 export const CLI_PATH = path.join(REPO_ROOT, '.dev-tools', 'eucli-testdata', 'cli.mjs')
 
 export function createTempRoot(t) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'command-runner-testdata-'))
+  const dir = fs.realpathSync.native(
+    fs.mkdtempSync(path.join(os.tmpdir(), 'command-runner-testdata-')),
+  )
   t.after(() => {
     fs.rmSync(dir, { recursive: true, force: true })
   })

@@ -18,7 +18,7 @@
 
 ## `eucli-run` 封装入口
 
-底层原子统一由仓根 `eucli-run.json` 的 `atom-*` 动作声明，封装层只按动作名串行调用：
+下列封装均通过 `node scripts/run-eucli-actions.mjs <动作名>` 直接驱动（与 GitHub Actions 云端 CI 共享同一入口），也可通过 `eucli-run` 调用：
 
 | 封装 | 串行动作 | 用途 |
 | --- | --- | --- |
@@ -42,9 +42,10 @@
 在仓库根运行封装：
 
 ```text
+node scripts/run-eucli-actions.mjs verify-static
 eucli-run run command-runner verify-static
 ```
 
-封装统一使用 `ProcessStartInfo('cmd.exe')` `/d /c` 的无插值命令形态：只按动作名从 `eucli-run.json` 取值，不做 PowerShell 变量插值，失败立即透传退出码。因此任意封装都可以安全地嵌套引用其他封装；也可在仓库根直接以 `pwsh` 执行同名动作命令完成同样演练。
+封装统一由仓库内置的零依赖 Node ESM 执行器 `scripts/run-eucli-actions.mjs` 驱动：只按动作名读取 `eucli-run.json` 顺序执行并立即透传退出码，并以环境变量调用栈阻止循环引用与超深嵌套，支持任意多层封装嵌套。
 
-<!-- edm-dep: eucli-run.json @ c1dcd5b025d8 -->
+<!-- edm-dep: eucli-run.json @ 2d3bda70e370 -->
