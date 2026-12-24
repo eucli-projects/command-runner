@@ -2,7 +2,7 @@
 
 # general-verification-tools：长期验证原子
 
-本目录存放 `command-runner` 的长期验证工具，一个工具一个子目录。全部工具零外部租约依赖、可独立直调，并由仓根 `eucli-run.json` 的薄封装按动作名自由叠层：底层原子只做一件事，上层封装只做串行编排，支持任意多层嵌套。
+本目录存放 `command-runner` 的长期验证工具，一个工具一个子目录。全部工具零外部租约依赖、可独立直调，并由仓根 `eucli-run.json` 的薄封装按动作名自由叠层：底层原子只做一件事，上层封装只做串行编排，支持任意多层嵌套。全部真机与界面验收直接基于仓内零依赖底座 [`.dev-tools/common/localinst/`](../common/README.md) 与原生 CDP 驱动。
 
 ## 原子清单
 
@@ -24,7 +24,7 @@
 | 封装 | 串行动作 | 用途 |
 | --- | --- | --- |
 | `verify-static` | `atom-static-lint` → `atom-secret-scan` → `atom-version-check` | 静态检查、密钥扫描与版本一致性 |
-| `verify-unit` | `atom-test-build` → `atom-test-unit` → `atom-test-cli` → `atom-test-go` → `atom-test-rust` → `atom-test-property` → `atom-test-secret-scan` → `atom-test-testdata` → `atom-test-localinst` → `atom-test-ci-route` | 构建脚本单测、前端单测、双 Go 模块单测、Rust 单测、属性测试、密钥扫描单测、测试数据单测、自隔离库单测与云端 CI 路由自测 |
+| `verify-unit` | `atom-test-build` → `atom-test-unit` → `atom-test-cli` → `atom-test-go` → `atom-test-rust` → `atom-test-property` → `atom-test-secret-scan` → `atom-test-testdata` → `atom-test-localinst` → `atom-test-ci-route` → `atom-test-dev-preview` | 构建脚本单测、前端单测、双 Go 模块单测、Rust 单测、属性测试、密钥扫描单测、测试数据单测、自隔离库、`ci-route` 与 `dev-preview` 离线单测 |
 | `verify-ui-fast` | `atom-ui-light` → `atom-ui-property` | 轻量界面快检与界面级随机属性探索 |
 | `verify-instances` | `ci-route`（默认路由至云端 CI） | 默认接管/触发云端 CI 执行全套真实实例与自隔离验收 |
 | `verify-instances-local` | `atom-verify-isolation` → `atom-inst-testdata` → `verify-ui-fast` → `atom-desktop-silent` | 本机兜底与 Windows 云端 CI 实际执行的真实实例与自隔离验收 |
@@ -32,11 +32,14 @@
 | `verify-all` | `ci-route`（默认路由至云端 CI） | 默认接管/触发云端 CI 执行整仓全量验收 |
 | `verify-all-local` | `verify-static` → `verify-unit` → `verify-instances-local` | 本机兜底的全量闭环：静态检查、全部单测与全套真实实例验收 |
 
-测试数据相关动作：
+测试数据、底座与预览相关动作：
 
 - `testdata-list`：列出生成器已注册的预设与主题；
 - `atom-test-testdata`：生成器与 `verify-testdata` 的 `node:test` 单测；
-- `atom-inst-testdata`：仓内自隔离实例端到端验收。
+- `atom-inst-testdata`：仓内自隔离实例端到端验收；
+- `atom-test-localinst`：仓内自隔离底座（[`.dev-tools/common/localinst/`](../common/README.md)）与 `verify-isolation` 单测；
+- `atom-test-dev-preview`：本地隔离预览启动器（[`.dev-tools/dev-preview/`](../dev-preview/README.md)）离线单测；
+- `dev-preview`：一键拉起本地隔离桌面预览实例（详见 [`dev-preview/README.md`](../dev-preview/README.md)）。
 
 密钥扫描相关动作：
 
@@ -52,4 +55,4 @@ eucli-run run command-runner verify-static
 
 封装统一由仓库内置的零依赖 Node ESM 执行器 `scripts/run-eucli-actions.mjs` 驱动：只按动作名读取 `eucli-run.json` 顺序执行并立即透传退出码，并以环境变量调用栈阻止循环引用与超深嵌套，支持任意多层封装嵌套。
 
-<!-- edm-dep: eucli-run.json @ 3b76ffc0abcf -->
+<!-- edm-dep: eucli-run.json @ f8c7e58013b2 -->
