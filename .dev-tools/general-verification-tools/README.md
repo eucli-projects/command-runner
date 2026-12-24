@@ -58,4 +58,4 @@ eucli-run run command-runner verify-static
 
 封装统一由仓库内置的零依赖 Node ESM 执行器 `scripts/run-eucli-actions.mjs` 驱动：只按动作名读取 `eucli-run.json` 顺序执行并立即透传退出码，并以环境变量调用栈阻止循环引用与超深嵌套，支持任意多层封装嵌套。
 
-<!-- edm-dep: eucli-run.json @ f8c7e58013b2 -->
+<!-- edm-dep: eucli-run.json @ 1d5eda089ea1 -->
