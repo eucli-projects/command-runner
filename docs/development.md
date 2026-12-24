@@ -25,8 +25,8 @@ pnpm run apps:version:check  # 校验多处版本号一致性
 | 命令 | 用途 |
 | --- | --- |
 | `node scripts/run-eucli-actions.mjs --list` | 查看全部可用动作名 |
-| `node scripts/run-eucli-actions.mjs verify-static` | 静态门禁：TS/ESLint/双 Go 模块 Lint/Clippy + 密钥扫描 + 版本一致性 |
-| `node scripts/run-eucli-actions.mjs verify-unit` | 全量单测与属性测试（构建脚本、前端、CLI、Go 侧车、Rust、工具自测、`localinst`、`ci-route` 与 `dev-preview` 自测） |
+| `node scripts/run-eucli-actions.mjs verify-static` | 静态门禁：TS/ESLint/双 Go 模块 Lint/Clippy + 密钥扫描 + 文档一跳门禁 + 版本一致性 |
+| `node scripts/run-eucli-actions.mjs verify-unit` | 全量单测与属性测试（构建脚本、前端、CLI、Go 侧车、Rust、工具自测、文档体检、`localinst`、`ci-route` 与 `dev-preview` 自测） |
 | `node scripts/run-eucli-actions.mjs dev-preview` | 一键拉起本地隔离桌面预览实例（详情见 [`.dev-tools/dev-preview/README.md`](../.dev-tools/dev-preview/README.md)） |
 | `node scripts/run-eucli-actions.mjs verify-instances` | 默认路由到云端 CI 执行全量真机与自隔离验收（未提交/未推送时拦截并提示） |
 | `node scripts/run-eucli-actions.mjs verify-instances-local` | 本机兜底：全量真机与自隔离验收（`atom-verify-isolation`、`atom-inst-testdata`、`verify-ui-fast`、`atom-desktop-silent`） |
@@ -51,7 +51,7 @@ pnpm run apps:version:check  # 校验多处版本号一致性
 
 仓库通过 [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) 在 GitHub Actions `windows-latest` 上运行薄外壳云端验证（直接调用 `node scripts/run-eucli-actions.mjs`）：
 
-- **云端自动执行**：`verify-static`（静态检查、密钥扫描、版本校验）→ `verify-unit`（全量单测与属性测试，含 `backend-go`、`cli` 双 Go 模块、`localinst` 与 `ci-route` 自测）→ `package`（Windows 正式编译、元数据核验与成品 zip 打包）→ `verify-instances-local`（零外部依赖仓内自隔离全套实机验收：双实例自隔离、测试数据端到端、无头原生 CDP 界面快检与属性探索、静默实机桌面验收，避免触发 `ci-route` 防递归守卫）→ 上传 14 天构建产物。
+- **云端自动执行**：`verify-static`（静态检查、密钥扫描、文档一跳门禁、版本校验）→ `verify-unit`（全量单测与属性测试，含 `backend-go`、`cli` 双 Go 模块、文档体检、`localinst` 与 `ci-route` 自测）→ `package`（Windows 正式编译、元数据核验与成品 zip 打包）→ `verify-instances-local`（零外部依赖仓内自隔离全套实机验收：双实例自隔离、测试数据端到端、无头原生 CDP 界面快检与属性探索、静默实机桌面验收，避免触发 `ci-route` 防递归守卫）→ 上传 14 天构建产物。同时由独立轻量工作流 [`.github/workflows/doc-check.yml`](../.github/workflows/doc-check.yml) 调用 `eucli-doc-manager` 共享可复用工作流在十余秒内完成严格文档体检（纯 `**/*.md` 文档变更自动跳过重型 `ci.yml`）。
 - **零外部隔离依赖**：所有界面与真机验证均通过程序自身参数化（`CLI > Env > launch.local.json > 默认值`）与仓内 `.dev-tools/common/localinst/` 临时隔离会话完成，本地与云端共享完全一致的执行路径。
 
 推荐日常协作流程：
@@ -74,4 +74,4 @@ gh pr create --base main --head feat/your-feature
 
 <!-- edm-dep: package.json @ c7a22cb80441 -->
 <!-- edm-dep: fw-app.json @ b366f9e841e5 -->
-<!-- edm-dep: eucli-run.json @ f8c7e58013b2 -->
+<!-- edm-dep: eucli-run.json @ 1d5eda089ea1 -->
