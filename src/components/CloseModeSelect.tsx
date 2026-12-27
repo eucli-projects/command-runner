@@ -1,4 +1,3 @@
-import * as React from 'react'
 import { Box, FormControl, FormControlLabel, FormLabel, Radio, RadioGroup, TextField } from '@mui/material'
 import { InheritBadge } from './InheritBadge'
 import type { CloseMode } from '../types'

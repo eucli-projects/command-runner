@@ -7,7 +7,7 @@
 useDefault = true
 
 # 通用路径白名单：仅排除非源码构建 / 依赖 / 运行时目录与编译二进制；
-# 测试目录永不整体排除。gitleaks 8.30 起统一使用 [[allowlists]] 数组语法。
+# 测试目录与测试文件永不加入路径白名单。gitleaks 8.30 起统一使用 [[allowlists]] 数组语法。
 [[allowlists]]
 description = "仅排除非源码构建 / 依赖 / 运行时目录与编译二进制；测试目录永不整体排除。"
 
@@ -44,15 +44,11 @@ paths = [
   '''(?i)\.tsbuildinfo$''',
 ]
 
-# 已知测试占位最小白名单：仅放行 cli_test.go 中 3 处显式合成占位串。
-# 该规则同时限定文件与占位串模式（condition = "AND"），绝不整目录或
-# 整类 *_test.go 放行，其余测试文件仍按默认规则集扫描。
-# targetRules 只挂到实际会命中这些占位串的 generic-api-key 规则：全局路径
-# 白名单会让 gitleaks 直接跳过整个文件，限定到规则后文件仍会被完整扫描，
-# 同一文件中的任何真实凭据依旧会被拦下。
+# 历史提交最小白名单：仅针对已公开历史提交 ff59bbc 中的 3 处显式合成占位串放行
+# generic-api-key（现行源码已改为运行期拼接，不再依赖任何路径白名单）。
 [[allowlists]]
-description = "cli/internal/cli/cli_test.go 的显式合成测试占位串（仅限该文件与该模式）"
+description = "历史提交 ff59bbc 中 3 处显式合成占位串的误报放行（仅限该历史提交与该占位模式，绝不放行任何工作区路径）"
 condition = "AND"
 targetRules = ["generic-api-key"]
-paths = ['''(^|[\\/])cli[\\/]internal[\\/]cli[\\/]cli_test\.go$''']
+commits = ["ff59bbc3be8161fc6b386482e97a8c8540c01379"]
 regexes = ['''crk_(?:test|positional|flag)_key_[0-9a-zA-Z_]+''']

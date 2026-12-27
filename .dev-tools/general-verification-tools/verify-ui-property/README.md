@@ -2,7 +2,7 @@
 
 # verify-ui-property：界面级随机属性探索
 
-基于仓内 `.dev-tools/common/localinst/` 零外部依赖隔离会话与原生 CDP，在动态空闲端口拉起真实的 `command-runner-backend` 与 Vite 开发服务器，以确定性 Mulberry32 伪随机序列驱动无头 Chromium/Edge 连续执行多步加权界面交互，并在每一步后校验硬不变量。全程零桌面弹窗，运行数据落在系统临时隔离会话内，源码工作区零污染。
+基于仓内 `.dev-tools/common/node-cdp/` 零外部依赖隔离会话与原生 CDP，在动态空闲端口拉起真实的 `command-runner-backend` 与 Vite 开发服务器，以确定性 Mulberry32 伪随机序列驱动无头 Chromium/Edge 连续执行多步加权界面交互，并在每一步后校验硬不变量。全程零桌面弹窗，运行数据落在系统临时隔离会话内，源码工作区零污染。
 
 ## 运行方式
 

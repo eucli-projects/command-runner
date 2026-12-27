@@ -1,4 +1,3 @@
-import * as React from 'react'
 import { Box, MenuItem, TextField } from '@mui/material'
 import { InheritBadge } from './InheritBadge'
 import type { CommandRunMode } from '../types'
