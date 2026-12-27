@@ -27,4 +27,4 @@ go -C .dev-tools test -count=1 ./common/...
 node --test ".dev-tools/common/node-cdp/**/*.test.mjs"
 ```
 
-<!-- edm-dep: .dev-tools/common/node-cdp/index.mjs @ 5c5a293f6be2 -->
+<!-- edm-dep: .dev-tools/common/node-cdp/index.mjs @ 8085c6129375 -->
