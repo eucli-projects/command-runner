@@ -14,7 +14,7 @@ type eventFrame struct {
 
 // safeConn 包装 WebSocket，使响应写入与广播写入互不踩踏（gorilla 不允许并发写）。
 type safeConn struct {
-	mu  sync.Mutex
+	mu   sync.Mutex
 	conn *websocket.Conn
 }
 

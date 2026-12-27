@@ -1,4 +1,3 @@
-import * as React from 'react'
 import ChevronRightRoundedIcon from '@mui/icons-material/ChevronRightRounded'
 import DeleteOutlineOutlinedIcon from '@mui/icons-material/DeleteOutlineOutlined'
 import DragIndicatorOutlinedIcon from '@mui/icons-material/DragIndicatorOutlined'

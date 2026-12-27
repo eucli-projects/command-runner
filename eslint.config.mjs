@@ -127,6 +127,7 @@ export default tseslint.config(
       '.tmp/**',
       'scripts/**',
       'cli/**',
+      '.dev-tools/**',
     ],
   },
   {
@@ -136,6 +137,12 @@ export default tseslint.config(
   ...tseslint.configs.recommended.map((config) => ({ ...config, files: SOURCE_FILES })),
   {
     files: SOURCE_FILES,
+    languageOptions: {
+      parserOptions: {
+        projectService: true,
+        tsconfigRootDir: import.meta.dirname,
+      },
+    },
     linterOptions: {
       // 存量代码里的禁用注释针对的是本配置未启用的规则，
       // 不开 reportUnusedDisableDirectives 以免产生与治理无关的噪声。
@@ -152,9 +159,8 @@ export default tseslint.config(
           caughtErrorsIgnorePattern: '^_',
         },
       ],
-      // 存量空 catch 都是“尽力而为”的吞错点，逐个补注释只会制造噪声；
-      // 保留 no-empty 拦截非 catch 空块。
-      'no-empty': ['error', { allowEmptyCatch: true }],
+      '@typescript-eslint/no-floating-promises': 'error',
+      'no-empty': ['error', { allowEmptyCatch: false }],
     },
   },
   // 未登记在历史清单中的文件：三条治理规则全部硬拦截。

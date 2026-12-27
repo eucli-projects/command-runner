@@ -1,4 +1,3 @@
-import * as React from 'react'
 import { Box, IconButton, MenuItem, TextField } from '@mui/material'
 import ChevronLeftRoundedIcon from '@mui/icons-material/ChevronLeftRounded'
 import ChevronRightRoundedIcon from '@mui/icons-material/ChevronRightRounded'

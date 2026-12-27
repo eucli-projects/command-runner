@@ -2,7 +2,7 @@
 
 # verify-desktop-silent：完整静默实机档桌面验收
 
-基于仓内 `.dev-tools/common/localinst/` 零外部依赖隔离会话与原生 CDP，在临时隔离目录组装独立桌面副本，通过 CLI 参数（`--instance` / `--data-dir` / `--cdp-port` / `--fw-launched --fw-action hide`）静默启动真实 Tauri 客户端（由 Host API 注入 `--remote-debugging-port`，兼容 Windows CI 提权环境），完成 Win32 静默隐藏窗口硬验收、WebView2 隔离核验、真机 CDP 运行时断言与退出后的进程树/端口/哨兵清零验证。
+基于仓内 `.dev-tools/common/node-cdp/` 零外部依赖隔离会话与原生 CDP，在临时隔离目录组装独立桌面副本，通过 CLI 参数（`--instance` / `--data-dir` / `--cdp-port` / `--fw-launched --fw-action hide`）静默启动真实 Tauri 客户端（由 Host API 注入 `--remote-debugging-port`，兼容 Windows CI 提权环境），完成 Win32 静默隐藏窗口硬验收、WebView2 隔离核验、真机 CDP 运行时断言与退出后的进程树/端口/哨兵清零验证。
 
 ## 运行方式
 

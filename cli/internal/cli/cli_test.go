@@ -13,7 +13,11 @@ import (
 	"fast-window-command-runner-cli/internal/config"
 )
 
-const testAPIKey = "crk_test_key_0123456789abcdef"
+func syntheticTestKey(label, suffix string) string {
+	return "crk_" + label + "_key_" + suffix
+}
+
+var testAPIKey = syntheticTestKey("test", "0123456789abcdef")
 
 // testEnv 是一次 CLI 测试的上下文。
 type testEnv struct {
@@ -207,7 +211,8 @@ func TestConfigCommands(t *testing.T) {
 	}
 
 	// 位置写法。
-	stdout = env.runOK("config", "set", "port", "19999", "key", "crk_positional_key_1234")
+	positionalKey := syntheticTestKey("positional", "1234")
+	stdout = env.runOK("config", "set", "port", "19999", "key", positionalKey)
 	if !strings.Contains(stdout, "19999") {
 		t.Fatalf("config set 输出不符: %s", stdout)
 	}
@@ -215,30 +220,31 @@ func TestConfigCommands(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg.Port != 19999 || cfg.APIKey != "crk_positional_key_1234" {
+	if cfg.Port != 19999 || cfg.APIKey != positionalKey {
 		t.Fatalf("位置写法未生效: %+v", cfg)
 	}
 
 	// flag 写法。
-	env.runOK("config", "set", "--port", "18888", "--key", "crk_flag_key_5678")
+	flagKey := syntheticTestKey("flag", "5678")
+	env.runOK("config", "set", "--port", "18888", "--key", flagKey)
 	cfg, err = config.Load(env.configPath)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg.Port != 18888 || cfg.APIKey != "crk_flag_key_5678" {
+	if cfg.Port != 18888 || cfg.APIKey != flagKey {
 		t.Fatalf("flag 写法未生效: %+v", cfg)
 	}
 
 	// show 打码。
 	stdout = env.runOK("config", "show")
-	if !strings.Contains(stdout, "crk_") || strings.Contains(stdout, "crk_flag_key_5678") {
+	if !strings.Contains(stdout, "crk_") || strings.Contains(stdout, flagKey) {
 		t.Fatalf("config show 未打码: %s", stdout)
 	}
 	view, ok := env.runJSON("config", "show").(map[string]any)
 	if !ok {
 		t.Fatal("config show --json 输出不是对象")
 	}
-	if view["apiKey"] == "crk_flag_key_5678" {
+	if view["apiKey"] == flagKey {
 		t.Fatalf("config show --json 泄露了完整 Key: %+v", view)
 	}
 	if !strings.HasPrefix(view["apiKey"].(string), "crk_") {

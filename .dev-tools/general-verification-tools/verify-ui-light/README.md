@@ -2,7 +2,7 @@
 
 # verify-ui-light：轻量快检档界面自动化验收
 
-基于仓内 `.dev-tools/common/localinst/` 零外部依赖隔离会话与原生 CDP，在动态空闲回环端口拉起真实的 `command-runner-backend` 与 Vite 开发服务器，驱动无头 Chromium/Edge 完成核心交互与持久化回环。全程零桌面弹窗，运行数据与缓存全部落在系统临时隔离会话内，源码工作区零污染。
+基于仓内 `.dev-tools/common/node-cdp/` 零外部依赖隔离会话与原生 CDP，在动态空闲回环端口拉起真实的 `command-runner-backend` 与 Vite 开发服务器，驱动无头 Chromium/Edge 完成核心交互与持久化回环。全程零桌面弹窗，运行数据与缓存全部落在系统临时隔离会话内，源码工作区零污染。
 
 ## 运行方式
 
