@@ -25,4 +25,4 @@ go -C .dev-tools run ./cmd/run-actions --root .. atom-test-app-plugins
 
 完整动作映射关系与云端路由配置以仓根 `eucli-run.json` 为唯一事实源。
 
-<!-- edm-dep: eucli-run.json @ 3263484bde12 -->
+<!-- edm-dep: eucli-run.json @ de01b3a8680f -->
