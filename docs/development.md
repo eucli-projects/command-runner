@@ -70,4 +70,4 @@ go -C .dev-tools run ./cmd/run-actions --root .. ci-watch
 
 <!-- edm-dep: package.json @ c7a22cb80441 -->
 <!-- edm-dep: fw-app.json @ b366f9e841e5 -->
-<!-- edm-dep: eucli-run.json @ 8085c6129375 -->
+<!-- edm-dep: eucli-run.json @ de01b3a8680f -->
