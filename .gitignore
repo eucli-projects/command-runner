@@ -58,3 +58,4 @@ Desktop.ini
 # ---------- 临时工作区 ----------
 .tmp/
 .worktrees/
+.ci-logs/

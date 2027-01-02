@@ -2,7 +2,7 @@
 
 # 开发、构建与测试
 
-本应用采用 Tauri v2（Rust）+ React/Vite（pnpm）+ Go sidecar 架构，仓内附带独立 Go CLI 子模块（见 [cli/README.md](../cli/README.md)），治理与验证底座对齐 `eucli-repo-base@0.1.0` + `eucli-test-base@0.8.0`（纯标准库 Go `.dev-tools/`）。完整脚本清单以 `package.json` 为准，应用声明以 `fw-app.json` 为准。
+本应用采用 Tauri v2（Rust）+ React/Vite（pnpm）+ Go sidecar 架构，仓内附带独立 Go CLI 子模块（见 [cli/README.md](../cli/README.md)），治理与验证底座对齐 `eucli-repo-base` + `eucli-test-base`（模板版本以 `eucli-templates.json` 为准，纯标准库 Go `.dev-tools/`）。完整脚本清单以 `package.json` 为准，应用声明以 `fw-app.json` 为准。
 
 如需自定义输出目录或多实例并行调试，先看 [dev/README.md](../dev/README.md) 与 [launch/README.md](../launch/README.md)。
 
@@ -25,7 +25,7 @@ pnpm run apps:version:check  # 校验多处版本号一致性
 | 命令 | 用途 |
 | --- | --- |
 | `go -C .dev-tools run ./cmd/run-actions --root .. --list` | 查看全部可用动作名 |
-| `go -C .dev-tools run ./cmd/run-actions --root .. verify-static` | 静态门禁：Go 三模块静态检查、TS/ESLint/Clippy、密钥扫描、文档一跳门禁、SSOT、多栈 Lint 基线、防硬编码超时、测试体系元自检与版本一致性 |
+| `go -C .dev-tools run ./cmd/run-actions --root .. verify-static` | 静态门禁：先并行跑只读门禁 `verify-static-readonly`（Go 三模块静态检查、密钥扫描、文档一跳门禁、SSOT、多栈 Lint 基线、防硬编码超时、`verify-testdata --static`、测试体系元自检与版本一致性），再串行跑 `atom-app-lint`（TS/ESLint/Clippy） |
 | `go -C .dev-tools run ./cmd/run-actions --root .. verify-unit` | 全量单测与属性测试（`.dev-tools` Go、`backend-go`、`cli`、Rust、构建脚本、前端单测、属性测试与全部应用验证插件单测） |
 | `go -C .dev-tools run ./cmd/run-actions --root .. verify-fast` | 本地快速闭环：`verify-static` + `verify-unit` |
 | `go -C .dev-tools run ./cmd/run-actions --root .. dev-preview` | 一键拉起本地隔离桌面预览实例（详情见 [`.dev-tools/dev-preview/README.md`](../.dev-tools/dev-preview/README.md)） |
@@ -34,6 +34,7 @@ pnpm run apps:version:check  # 校验多处版本号一致性
 | `go -C .dev-tools run ./cmd/run-actions --root .. package` | 正式编译并装配 Windows 商店基础成品包（zip） |
 | `go -C .dev-tools run ./cmd/run-actions --root .. ci-status` | 查看最近 5 次云端 CI 运行状态（`gh run list --limit 5`） |
 | `go -C .dev-tools run ./cmd/run-actions --root .. ci-watch` | 按 30 秒间隔跟踪云端 CI 并在失败时返回非零退出码（`gh run watch --interval 30 --exit-status`） |
+| `go -C .dev-tools run ./cmd/run-actions --root .. ci-logs-sync` | 增量同步最近 100 次云端测试与发版运行日志及耗时索引（自适应落点，详见 [`.dev-tools/cmd/ci-logs/README.md`](../.dev-tools/cmd/ci-logs/README.md)） |
 | `eucli-run run command-runner verify-all` | 默认路由到云端 CI 执行整仓全量验收（复用已有结果或按 30 秒间隔接管） |
 | `eucli-run run command-runner verify-all-local` | 本机兜底：整仓全量验收（`verify-static` → `verify-unit` → `verify-instances-local`） |
 | `eucli-run run command-runner testdata-list` | 查看业务测试数据生成器预设与主题清单 |
@@ -44,6 +45,7 @@ pnpm run apps:version:check  # 校验多处版本号一致性
 - [共享支撑底座](../.dev-tools/common/README.md)
 - [跨平台动作执行器](../.dev-tools/cmd/run-actions/README.md)
 - [默认云端 CI 路由器](../.dev-tools/cmd/ci-route/README.md)
+- [云端日志滚动档案](../.dev-tools/cmd/ci-logs/README.md)
 - [应用验证插件](../.dev-tools/general-verification-tools/README.md)
 - [应用业务测试数据生成器](../.dev-tools/eucli-testdata/README.md)
 - [本地隔离预览启动器](../.dev-tools/dev-preview/README.md)

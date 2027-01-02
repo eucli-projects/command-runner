@@ -2,7 +2,7 @@
 
 # general-verification-tools：应用级长期验证插件
 
-本目录存放 `command-runner` 在 `eucli-test-base@0.8.0` 纯 Go 基础底座之上挂载的应用级验证插件，一个工具一个子目录。全部工具零外部租约依赖、可独立直调，并由仓根 `eucli-run.json` 经 `.dev-tools/cmd/run-actions` 顺序编排。全部真机与界面验收直接基于仓内零依赖底座 [`.dev-tools/common/node-cdp/`](../common/README.md) 与原生 CDP 驱动。
+本目录存放 `command-runner` 在 `eucli-test-base` 纯 Go 基础底座之上挂载的应用级验证插件（模板版本见 `eucli-templates.json`），一个工具一个子目录。全部工具零外部租约依赖、可独立直调，并由仓根 `eucli-run.json` 经 `.dev-tools/cmd/run-actions` 顺序编排。全部真机与界面验收直接基于仓内零依赖底座 [`.dev-tools/common/node-cdp/`](../common/README.md) 与原生 CDP 驱动。
 
 ## 应用插件清单
 
