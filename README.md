@@ -1,6 +1,6 @@
 # command-runner
 
-以仓库为单位管理并一键运行命令行命令的 Fast Window v5 桌面应用（Tauri v2 壳 + React/Vite 前端 + Go sidecar + 独立 Go CLI 架构），全面对齐 `eucli-repo-base@0.1.0` 与 `eucli-test-base@0.8.0` 纯标准库 Go 开发治理底座。
+以仓库为单位管理并一键运行命令行命令的 Fast Window v5 桌面应用（Tauri v2 壳 + React/Vite 前端 + Go sidecar + 独立 Go CLI 架构），全面对齐 `eucli-repo-base` 与 `eucli-test-base` 纯标准库 Go 开发治理底座（模板版本以 `eucli-templates.json` 为唯一事实源）。
 
 **职责边界**
 - 负责：以仓库为维度管理命令、收藏夹、快捷运行与终端继承策略，并在对应仓库目录下执行命令；通过外部控制 HTTP API 配合配套 CLI 管理配置。
@@ -11,7 +11,7 @@
 - **本地看桌面效果 / 联调**：用 [dev-preview](.dev-tools/dev-preview/README.md) 一键拉起隔离桌面实例（默认灌入 `showcase` 预设、自动分配 CDP 端口并支持静默模式），不散装起进程。
 - **造客户端测试数据**：优先用 [eucli-testdata（应用业务造数）](.dev-tools/eucli-testdata/README.md) 灌入仓库/命令/收藏夹/快捷执行/设置预设，缺场景往生成器里补，不手拼假配置。
 - **命令行管理配置**：用仓内独立 Go CLI [command-runner-cli](cli/README.md) 管理仓库、命令、收藏夹与快捷运行配置，不手搓本地 HTTP 请求。
-- **改动验收**：统一经 [run-actions](.dev-tools/cmd/run-actions/README.md) 驱动 `eucli-run.json` 动作（轻检跑本机 `verify-static` / `verify-unit` / `verify-fast`，重型真机 `verify-instances` / `verify-all` 默认经 [ci-route](.dev-tools/cmd/ci-route/README.md) 走云端 CI）。
+- **改动验收**：统一经 [run-actions](.dev-tools/cmd/run-actions/README.md) 驱动 `eucli-run.json` 动作（轻检跑本机 `verify-static` / `verify-unit` / `verify-fast`，重型真机 `verify-instances` / `verify-all` 默认经 [ci-route](.dev-tools/cmd/ci-route/README.md) 走云端 CI 并在结束后自动归档日志，可随时用 `ci-logs-sync` 补拉最近 100 次云端日志）。
 
 ## 完整总目录
 
@@ -28,14 +28,15 @@
 
 | 工具 / 模块 | 干嘛的 | 什么时候翻阅 |
 | --- | --- | --- |
-| [共享支撑底座 (`common/`)](.dev-tools/common/README.md) | 纯标准库 Go 公共底座（`toolutil`/`localinst`/`testdatagen`/`ciroute`/`actionrunner`/`preview`）与原生 CDP 支撑（`node-cdp/`） | 维护或新增验证原子、造数主题与原生 CDP 自动化脚本时 |
-| [跨平台动作执行器 (`run-actions`)](.dev-tools/cmd/run-actions/README.md) | 读取 `eucli-run.json` 顺序编排薄封装动作，防循环调用并透传退出码 | 本地或云端 CI 触发组合验证动作时 |
-| [云端 CI 路由器 (`ci-route`)](.dev-tools/cmd/ci-route/README.md) | 重型验证默认云端 CI 路由器（自动接管/触发云端，保留 `*-local` 本机兜底） | 理解或排查 `verify-all` / `verify-instances` 路由行为时 |
+| [共享支撑底座 (`common/`)](.dev-tools/common/README.md) | 纯标准库 Go 公共底座（`toolutil`/`localinst`/`testdatagen`/`ciroute`/`cilogs`/`actionrunner`/`preview`）与原生 CDP 支撑（`node-cdp/`） | 维护或新增验证原子、造数主题与原生 CDP 自动化脚本时 |
+| [跨平台动作执行器 (`run-actions`)](.dev-tools/cmd/run-actions/README.md) | 读取 `eucli-run.json` 顺序或有界并行编排薄封装动作，防循环调用并透传退出码 | 本地或云端 CI 触发组合验证动作时 |
+| [云端 CI 路由器 (`ci-route`)](.dev-tools/cmd/ci-route/README.md) | 重型验证默认云端 CI 路由器（自动接管/触发云端，跑完自动归档日志，保留 `*-local` 本机兜底） | 理解或排查 `verify-all` / `verify-instances` 路由行为时 |
+| [云端日志滚动档案 (`ci-logs`)](.dev-tools/cmd/ci-logs/README.md) | 增量拉取最近 100 次云端测试与发版完整日志、作业耗时与汇总索引，自适应单仓/多分支空间落点并自带局部忽略 | 定期复盘云端耗时瓶颈、偶发抖动与历史失败根因时 |
 | [基础造数 CLI (`cmd/eucli-testdata`)](.dev-tools/cmd/eucli-testdata/README.md) | `eucli-test-base` 纯标准库 Go 造数引擎参考 CLI（`list` / `generate` / `clean`） | 核验底座造数契约或复用 Go 造数原语时 |
 | [应用业务造数器 (`eucli-testdata/`)](.dev-tools/eucli-testdata/README.md) | `command-runner` 业务测试数据生成器：空态、演示态、批量命令压力、定向注入与冻结异常样本 | 铺设可复现客户端业务测试数据或扩展业务造数主题时 |
 | [本地隔离预览启动器 (`dev-preview`)](.dev-tools/dev-preview/README.md) | 本地隔离桌面预览启动器：自动灌数、分配 WebView2 CDP 端口与静默启动 | 一键拉起本地隔离桌面预览或联调时 |
 
-### 三、基础底座验证原子（`eucli-test-base@0.8.0` 纯标准库 Go）
+### 三、基础底座验证原子（`eucli-test-base` 纯标准库 Go）
 
 | 验证原子 | 干嘛的 | 覆盖边界 |
 | --- | --- | --- |
@@ -47,13 +48,13 @@
 | [verify-timeout-baseline](.dev-tools/cmd/verify-timeout-baseline/README.md) | 防硬编码超时反模式基线与定制引导原子 | 全仓扫描非测试 Go 与 JS/TS（含 `.mjs`）裸写硬编码超时字面量（`AP-01`） |
 | [verify-test-system](.dev-tools/cmd/verify-test-system/README.md) | 测试体系合规元自检原子 | 全量技术栈无关硬规范（导入隔离 `ISO-01/02/03`、单文件行数上限 `SIZE-01`、模板印记 `TPL-01`、工作流 `CI-01/02`、`.golangci.yml`/密钥/Git/文档树与确定性约束） |
 | [verify-isolation](.dev-tools/cmd/verify-isolation/README.md) | 底座自隔离与进程树自检原子 | 并发隔离、目录锁与端口冲突拒绝、参数优先级、孙进程树清零与工作区零污染 |
-| [verify-testdata](.dev-tools/cmd/verify-testdata/README.md) | 造数契约自检原子 | 确定性字节指纹、`--append` 防重保旧、受保护路径守卫与 `clean` 安全回收 |
+| [verify-testdata](.dev-tools/cmd/verify-testdata/README.md) | 造数基线与契约自检原子 | 通用基线 + 模板提示：`--static` 快速目录核验与模板提示接入 `verify-static-readonly`，全套确定性字节指纹、`--append` 防重保旧、受保护路径守卫与 `clean` 安全回收接入 `verify-instances-local` |
 | [verify-repro-build](.dev-tools/cmd/verify-repro-build/README.md) | 可复现构建验收原子 | 核验 `backend-go` 侧车与 `cli` 双独立缓存 SHA-256 逐字节一致与 `--help` 探针 |
 | [verify-benchmark](.dev-tools/cmd/verify-benchmark/README.md) | 性能基准与基线回归原子 | 预热 + 多轮采样中位数/P95 绝对耗时阈值与基线 JSON 回归退化双重门禁 |
 
 ### 四、按仓定制可运行占位入口（`verify-placeholders`）
 
-下列占位入口承接自 `eucli-test-base@0.8.0` 并接入 `verify-instances-local`（已覆盖的前端治理、功能回归、服务鉴权以及不适用的扩展安装占位已裁剪）：
+下列占位入口承接自 `eucli-test-base` 并接入 `verify-instances-local`（已覆盖的前端治理、功能回归、服务鉴权以及不适用的扩展安装占位已裁剪）：
 
 | 占位入口 | 对应主题 | 什么时候翻阅 |
 | --- | --- | --- |
@@ -88,4 +89,4 @@
 - **凭据说明**：本仓为组织公开仓，云端发布工作流自动继承组织级 `INDEX_REPO_TOKEN`。
 - **可选本地发布**：仅在明确要求本地执行时，使用同一套零依赖领域发布引擎（桌面应用：`node <fast-window-release-workflows>/bin/fw-release.mjs app ...`；独立 CLI：`node <eucli-cli-release-workflows>/bin/cli-release.mjs ...`），不使用已退役的旧版外部发布 CLI。
 
-<!-- edm-dep: eucli-run.json @ de01b3a8680f -->
+<!-- edm-dep: eucli-run.json @ bd36ffbba447 -->
